@@ -1,0 +1,52 @@
+name: MyST GitHub Pages Deploy
+on:
+  push:
+    branches: [main]
+env:
+  BASE_URL: /${{ github.event.repository.name }}
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install kernel and Jupyter Book
+        run: |
+          pip install ipykernel
+          npm install -g jupyter-book
+      - name: Hide code inputs
+        run: |
+          python - <<'PY'
+          import json
+          f = "part-two.ipynb"
+          nb = json.load(open(f, encoding="utf-8"))
+          for c in nb["cells"]:
+              if c["cell_type"] == "code":
+                  tags = c.setdefault("metadata", {}).setdefault("tags", [])
+                  if "remove-input" not in tags:
+                      tags.append("remove-input")
+          json.dump(nb, open(f, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+          PY
+      - name: Build HTML
+        run: jupyter-book build --html --execute
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./_build/html
+      - id: deployment
+        uses: actions/deploy-pages@v4
